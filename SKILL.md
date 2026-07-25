@@ -1,6 +1,6 @@
 ---
 name: never-lose-progress
-description: Maintain continuity for multi-session, long-running research and engineering projects by synchronizing the current checkpoint, overall roadmap, append-only history, verified success routes, evidence, decisions, costs, and next actions. Use when starting, resuming, pausing, handing off, reporting, or finishing work in a project that spans multiple tasks or context windows; when the user asks where the project stands, what to do next, or to avoid repeating completed work; and when recovering after context loss, a failed run, or a stale progress report.
+description: Maintain durable local continuity for multi-session research and engineering projects through project files and execution evidence. Use when starting, resuming, pausing, handing off, reporting, or finishing material work; when recovering the current checkpoint, completed-and-locked work, roadmap milestone, verified route, blockers, decisions, costs, evidence, or next atomic action; when the user asks for an evidence-backed progress dashboard; and after context loss, a failed run, or a stale progress report. Do not use for one-off questions or edits that do not materially change project state, and do not create cloud project sources or remote status handoffs.
 ---
 
 # NLP — Never Lose Progress
@@ -17,6 +17,15 @@ Maintain four logical records:
 4. **Verified routes** — procedures that have succeeded dynamically and may be reused under stated conditions.
 
 Keep stable collaboration rules in `AGENTS.md`, not in the live records. Never embed project-specific progress in this Skill.
+
+## Keep continuity local
+
+Operate on the project filesystem or repository only.
+
+- Keep the four logical records as the complete continuity system; do not create a fifth status authority.
+- Render progress dashboards from the current records and checked evidence instead of persisting a separate summary file.
+- Do not create, upload, refresh, or instruct the user to maintain cloud project sources or remote handoff artifacts.
+- Treat version control as evidence and history, not as a requirement to publish or synchronize the records.
 
 ## Discover the project's authority files
 
@@ -83,10 +92,13 @@ Current milestone:
 Next atomic action:
 Verified route to reuse:
 Evidence checked:
+Evidence freshness:
 Known blocker or decision:
 ```
 
 Do not recommend rerunning completed work unless evidence is missing or invalid, a relevant contract changed, or the user explicitly requests a rerun.
+
+Before calling a run, process, or experiment active, check a live process, current log, or newly updated artifact during the current turn. Otherwise report the last confirmed state and its timestamp instead of saying it is currently running.
 
 ## Map work to the roadmap
 
@@ -155,6 +167,7 @@ Before reporting completion:
 6. Record actual elapsed time, external calls/tokens/cost, and compute time when available. Say when a metric cannot be measured.
 7. Check that the four logical records agree.
 8. Commit the work locally when project rules require it; do not include unrelated changes.
+9. When reporting progress, render the dashboard from the updated records and evidence; do not save another status document.
 
 Never record secrets, access tokens, passwords, private keys, or sensitive payloads in continuity files.
 
@@ -181,61 +194,74 @@ The checker validates required files, current-milestone references, verified-rou
 
 ## Report progress as a compact dashboard
 
-Optimize user-facing progress reports for scanning.
+Optimize progress reports for rapid scanning and reliable resumption.
 
-1. Outside tables, use only the title and a one-sentence verdict. Add at most one short warning below the tables when essential.
-2. For any report containing multiple facts, put the overview, workstreams, active checkpoint, roadmap, risks, decisions, and evidence in tables. Do not fall back to bullet or numbered lists for these sections.
-3. Use small tables with two to four columns. Keep cells short; split a long explanation into separate rows instead of writing a paragraph inside one cell.
-4. Prefer this table sequence:
+1. Outside tables, use only the title, one evidence-bounded verdict, and at most one final resume sentence.
+2. For a full progress report, prefer this order:
    - executive snapshot;
-   - workstream progress;
+   - completed-and-locked work;
    - active checkpoint;
-   - next milestones;
-   - risks or decisions, only when applicable;
-   - evidence links, only when useful.
-5. Use status symbols consistently and pair them with text:
+   - roadmap or decision gates, when useful;
+   - continuity-record health, for resume, interruption, or audit reports.
+3. Use small tables with two to four columns. Keep cells short and split dense explanations into separate rows.
+4. In the executive snapshot, show the current stage, one exact progress measure, current status, and the next decision gate.
+5. Separate `completed_locked` work from active work and bind each locked claim to concise evidence.
+6. In the active checkpoint, state the environment or scope, last verified progress with timestamp, next atomic action, and blocker.
+7. Say `In progress` or `running` only when current-turn evidence confirms activity. Otherwise say `Last confirmed <time>` or `awaiting verification`.
+8. Use status symbols consistently and pair them with short text in the user's language:
    - `✅ Completed`
    - `🟡 In progress`
    - `🔴 Blocked`
    - `⬜ Not started`
    - `⏸ Deferred`
-6. Put each exact numerator and denominator in one place, such as `352/418`. Add a percentage only when it improves interpretation.
-7. Separate completed-and-locked work from active work so readers can see what must not be repeated.
-8. Keep internal IDs, hashes, and paths out of the main tables unless they resolve a dispute. Put essential evidence behind short descriptive links.
-9. Clearly label confirmed facts, inferences, and unresolved items when they coexist.
+9. Put an exact numerator and denominator in one place, such as `100/200 epochs`. Add a percentage only when it improves interpretation.
+10. Link essential evidence with short descriptive labels. Keep hashes and internal paths out of the main tables unless they resolve a dispute.
+11. Label confirmed facts, inferences, stale observations, and unresolved decisions when they coexist.
+12. Omit empty sections. Use prose instead of a dashboard when the answer is only one fact.
 
-Do not use progress bars, decorative charts, emoji-only labels, repeated statistics, oversized prose sections, or a visualization that adds no information beyond the tables. Use prose instead of a table only when the entire answer is a single fact.
+Do not use simulated progress bars, decorative charts, emoji-only labels, repeated statistics, oversized prose blocks, or visualizations that duplicate the tables.
 
 Use this default structure:
 
 ```markdown
 # <Project> current progress
 
-> 🟡 <State the current milestone and overall condition in one sentence.>
+> 🟡 <State the current milestone, evidence boundary, and overall condition in one sentence.>
 
-| Current stage | Overall progress | Run state | Blocker / decision |
+| Current stage | Progress | Status | Decision gate |
 |---|---:|---|---|
-| <stage> | <exact count> | 🟡 In progress | None |
+| <stage> | <exact count> | 🟡 <current status> | <observable threshold or decision> |
 
-**Workstreams**
+**Completed and locked**
 
-| Workstream | Progress | Status | Next entry |
-|---|---:|---|---|
-| <completed work> | <exact count> | ✅ Completed | Locked; do not repeat |
-| <active work> | <exact count> | 🟡 In progress | <next boundary> |
+| Locked work | Status | Evidence |
+|---|---|---|
+| <completed work> | ✅ Completed | <short evidence link or label> |
 
 **Active checkpoint**
 
-| Item | Current value | Meaning |
-|---|---:|---|
-| <scope> | <value> | <short interpretation> |
+| Item | Confirmed fact |
+|---|---|
+| Environment / scope | <current environment or bounded scope> |
+| Last verified progress | <timestamp, exact count, and evidence> |
+| Next atomic action | <one smallest safe action> |
+| Blocker | <none or exact blocker> |
 
-**Roadmap**
+**Roadmap** *(when useful)*
 
 | Order | Milestone | Status | Definition of done |
 |---:|---|---|---|
 | 1 | <next milestone> | 🟡 In progress | <observable completion> |
 | 2 | <later milestone> | ⬜ Not started | <entry condition> |
+
+**Continuity records** *(for resume, interruption, or audit reports)*
+
+| Record | Status |
+|---|---|
+| Current state | ✅ <checkpoint health> |
+| Roadmap | ✅ <milestone and decision-gate health> |
+| History | ✅ <newest material event health> |
+| Verified routes | ✅ <verified route count or applicability> |
 ```
 
-Prefer information density, visual rhythm, and short cells over decoration.
+Finish with at most one sentence naming the exact boundary from which later work should resume. Prefer information density, evidence freshness, and short cells over decoration.
