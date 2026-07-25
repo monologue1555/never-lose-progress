@@ -53,10 +53,6 @@ Verified route: R1
 
 - none
 
-## Next action
-
-<One smallest safe action.>
-
 ## Decision needed
 
 - none
@@ -87,7 +83,7 @@ Status: completed_locked
 Dependencies: none
 Definition of done:
 - Authority files exist.
-- Current checkpoint and next action are explicit.
+- Current milestone and checkpoint are explicit.
 Evidence:
 - <path>
 
@@ -133,7 +129,6 @@ Every milestone needs an observable definition of done. Do not use vague states 
 - Failure or decision: <none, or exact event>
 - Actual cost: <time, external calls/tokens/cost, compute>
 - Checkpoint: <last complete atomic boundary>
-- Next: <one next action>
 ```
 
 Record material events only. Do not turn ordinary commentary into history entries.
@@ -182,9 +177,9 @@ Goal:
 Completed and locked:
 Current checkpoint:
 Current milestone:
-Next atomic action:
 Verified route to reuse:
 Evidence checked:
+Evidence freshness:
 Known blocker or decision:
 ```
 
@@ -194,8 +189,8 @@ Known blocker or decision:
 - That milestone exists in `ROADMAP.md`.
 - A referenced route exists in `ROUTES.md` and has `Status: verified`.
 - The newest history entry is not older than the `CURRENT.md` update date.
-- Completed items are not listed as the next action.
 - Claims of success point to durable evidence.
+- No prescriptive next-action or recommendation field is present.
 - No secret is present.
 - No duplicate or backup authority file was created.
 
@@ -222,15 +217,15 @@ Known blocker or decision:
 |---|---|
 | Environment / scope | <current environment or bounded scope> |
 | Last verified progress | <timestamp, exact count, and evidence> |
-| Next atomic action | <one smallest safe action> |
 | Blocker | <none or exact blocker> |
+| Decision needed | <none or exact unresolved decision> |
 
 **Roadmap** *(when useful)*
 
-| Order | Milestone | Status | Definition of done |
-|---:|---|---|---|
-| 1 | <next milestone> | 🟡 In progress | <observable completion> |
-| 2 | <following milestone> | ⬜ Not started | <entry condition> |
+| Milestone | Status | Dependencies | Definition of done |
+|---|---|---|---|
+| <current milestone> | 🟡 In progress | <recorded dependencies> | <observable completion> |
+| <incomplete milestone> | ⬜ Not started | <recorded dependencies> | <observable completion> |
 
 **Continuity records** *(for resume, interruption, or audit reports)*
 
@@ -242,4 +237,4 @@ Known blocker or decision:
 | Verified routes | ✅ <verified route count or applicability> |
 ```
 
-Use current-turn process, log, or artifact evidence before claiming that work is running. Otherwise report the last confirmed state and timestamp. Use `✅ Completed`, `🟡 In progress`, `🔴 Blocked`, `⬜ Not started`, and `⏸ Deferred` consistently, localizing the words when useful. Keep multi-item progress reports table-based, prefer exact counts over vague percentages, and keep tables to two through four columns. Omit empty optional sections. Do not use bullet or numbered report sections, simulated progress bars, oversized prose blocks, or decorative visuals that duplicate the tables.
+Use current-turn process, log, or artifact evidence before claiming that work is running. Otherwise report the last confirmed state and timestamp. Use `✅ Completed`, `🟡 In progress`, `🔴 Blocked`, `⬜ Not started`, and `⏸ Deferred` consistently, localizing the words when useful. Keep multi-item progress reports table-based, prefer exact counts over vague percentages, and keep tables to two through four columns. Omit empty optional sections. Report recorded milestones and dependencies without selecting or recommending future work. Do not use bullet or numbered report sections, simulated progress bars, oversized prose blocks, or decorative visuals that duplicate the tables.

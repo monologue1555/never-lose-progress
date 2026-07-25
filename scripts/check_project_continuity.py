@@ -32,6 +32,20 @@ SECRET_PATTERNS = {
         r"(?i)\b(api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*[\"']?[A-Za-z0-9_./+-]{20,}"
     ),
 }
+DEPRECATED_PRESCRIPTIVE_PATTERNS = {
+    "CURRENT.md": {
+        "next-action section": re.compile(
+            r"^##\s+(?:Next action|Next atomic action|Resume candidate|"
+            r"下一(?:步)?(?:最小安全|原子)?动作|最小下一步(?:安全)?动作)\s*$",
+            re.IGNORECASE | re.MULTILINE,
+        ),
+    },
+    "HISTORY.md": {
+        "next-action entry": re.compile(
+            r"^-\s*(?:Next|下一步)\s*[:：]", re.IGNORECASE | re.MULTILINE
+        ),
+    },
+}
 
 
 def emit(payload: dict[str, object]) -> None:
@@ -89,7 +103,6 @@ def check(root: Path) -> dict[str, object]:
         "Completion locks",
         "Current facts",
         "Active blocker",
-        "Next action",
         "Decision needed",
         "Evidence",
     ):
@@ -171,6 +184,9 @@ def check(root: Path) -> dict[str, object]:
             failures.append("HISTORY.md contains an invalid date")
 
     for name, text in texts.items():
+        for label, pattern in DEPRECATED_PRESCRIPTIVE_PATTERNS.get(name, {}).items():
+            if pattern.search(text):
+                failures.append(f"{name} contains deprecated prescriptive field: {label}")
         for label, pattern in SECRET_PATTERNS.items():
             if pattern.search(text):
                 failures.append(f"{name} contains a possible secret: {label}")

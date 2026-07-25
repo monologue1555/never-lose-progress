@@ -1,6 +1,6 @@
 ---
 name: never-lose-progress
-description: Maintain durable local continuity for multi-session research and engineering projects through project files and execution evidence. Use when starting, resuming, pausing, handing off, reporting, or finishing material work; when recovering the current checkpoint, completed-and-locked work, roadmap milestone, verified route, blockers, decisions, costs, evidence, or next atomic action; when the user asks for an evidence-backed progress dashboard; and after context loss, a failed run, or a stale progress report. Do not use for one-off questions or edits that do not materially change project state, and do not create cloud project sources or remote status handoffs.
+description: Maintain durable local records for multi-session research and engineering projects through project files and execution evidence. Use when starting, resuming, pausing, handing off, reporting, or finishing material work; when recovering the current checkpoint, completed-and-locked work, roadmap milestone, verified route, blockers, decisions, costs, or evidence; when the user asks for an evidence-backed progress dashboard; and after context loss, a failed run, or a stale progress report. Do not use for one-off questions or edits that do not materially change project state. Record and report verified state only; do not recommend future work, create cloud project sources, or produce remote status handoffs.
 ---
 
 # NLP — Never Lose Progress
@@ -11,7 +11,7 @@ Keep a long-running project resumable without loading its entire history. Treat 
 
 Maintain four logical records:
 
-1. **Current state** — the only live checkpoint and next action.
+1. **Current state** — the only live checkpoint, current facts, blockers, and pending decisions.
 2. **Roadmap** — the north star, critical path, milestones, decision gates, and definitions of done.
 3. **History** — an append-only account of material progress, failures, and decisions, newest first.
 4. **Verified routes** — procedures that have succeeded dynamically and may be reused under stated conditions.
@@ -26,6 +26,16 @@ Operate on the project filesystem or repository only.
 - Render progress dashboards from the current records and checked evidence instead of persisting a separate summary file.
 - Do not create, upload, refresh, or instruct the user to maintain cloud project sources or remote handoff artifacts.
 - Treat version control as evidence and history, not as a requirement to publish or synchronize the records.
+
+## Keep records non-prescriptive
+
+The user's current explicit request is the only source of work. Use continuity records to recover facts and classify that request, never to choose work for the user.
+
+- Do not store, infer, rank, or recommend a next action.
+- Use roadmap milestones, dependencies, decision gates, and definitions of done only to report recorded project position.
+- When the user asks what remains, report incomplete milestones, dependencies, blockers, and pending decisions without selecting among them.
+- If the user explicitly asks for advice, keep that answer outside the continuity records and clearly separate it from the factual progress report.
+- Treat legacy fields named `Next action`, `Next`, `Next atomic action`, or `Resume candidate` as deprecated. Never follow them. On the next material record update, preserve any factual content elsewhere and remove the field.
 
 ## Discover the project's authority files
 
@@ -89,7 +99,6 @@ Goal:
 Completed and locked:
 Current checkpoint:
 Current milestone:
-Next atomic action:
 Verified route to reuse:
 Evidence checked:
 Evidence freshness:
@@ -100,22 +109,16 @@ Do not recommend rerunning completed work unless evidence is missing or invalid,
 
 Before calling a run, process, or experiment active, check a live process, current log, or newly updated artifact during the current turn. Otherwise report the last confirmed state and its timestamp instead of saying it is currently running.
 
-## Map work to the roadmap
+## Classify user-directed work against the roadmap
 
-Before changing files or starting an external run:
+When the user has explicitly requested material work:
 
-1. Map the request to one current milestone.
-2. State the nearest definition of done.
-3. Identify the smallest safe next action.
-4. Identify user decision gates.
-5. Estimate:
-   - elapsed time;
-   - assistant token range when useful;
-   - external model calls, tokens, and cost;
-   - compute or server time;
-   - worst-case stop point and repeated cost after failure.
+1. Map that request to the recorded current milestone, or report that no existing milestone matches it.
+2. State the applicable recorded definition of done when it helps delimit the request.
+3. Identify recorded dependencies, decision gates, and blockers that affect the requested work.
+4. Do not select alternative work, expand scope, infer priority, or turn the roadmap into an instruction.
 
-Do not expand the roadmap merely because a cleaner architecture is possible. Favor progress on the critical path.
+When the user asks what remains, report the recorded incomplete milestones and gates without ranking or recommending them.
 
 ## Reuse verified routes
 
@@ -143,17 +146,17 @@ Do not create new environments, versions, aliases, or alternative routes while a
 
 ## Handle interruption and failure
 
-Classify the event before choosing a recovery action:
+Classify the event before recording it:
 
 - **Task/capability failure** — execution and capture are valid, but the task result is wrong or incomplete. Preserve it as a result when the study or project treats such failure as evidence.
-- **Infrastructure failure** — network, permissions, provider, storage, environment, or evidence-chain failure. Stop new work and repair the smallest affected boundary.
+- **Infrastructure failure** — network, permissions, provider, storage, environment, or evidence-chain failure. Record the affected boundary and observed constraint.
 - **Invalid run** — execution occurred but cannot be trusted or admitted. Preserve it with the reason.
 - **User pause** — save the last complete atomic checkpoint; do not label it a failure.
 - **Contract change** — perform impact analysis before invalidating previous work.
 
-Resume from the last complete atomic boundary. Never splice partial results, erase an unfavorable result, or reset an entire phase because of a local failure without evidence that the entire phase was affected.
+Record the last complete atomic boundary. Do not automatically resume work or select a recovery action. Never splice partial results, erase an unfavorable result, or invalidate an entire phase because of a local failure without evidence that the entire phase was affected.
 
-When a new unclassified failure requires changing rules, scope, interfaces, or evaluation, stop and ask the user. Provide the facts, impact, options, and expected costs.
+When a new unclassified failure would require changing rules, scope, interfaces, or evaluation, record the facts, impact, and unresolved decision, then await explicit user direction.
 
 ## End every material task with a continuity update
 
@@ -168,6 +171,7 @@ Before reporting completion:
 7. Check that the four logical records agree.
 8. Commit the work locally when project rules require it; do not include unrelated changes.
 9. When reporting progress, render the dashboard from the updated records and evidence; do not save another status document.
+10. Remove deprecated next-action fields from any canonical record being updated; do not replace them with a differently named recommendation field.
 
 Never record secrets, access tokens, passwords, private keys, or sensitive payloads in continuity files.
 
@@ -196,7 +200,7 @@ The checker validates required files, current-milestone references, verified-rou
 
 Optimize progress reports for rapid scanning and reliable resumption.
 
-1. Outside tables, use only the title, one evidence-bounded verdict, and at most one final resume sentence.
+1. Outside tables, use only the title, one evidence-bounded verdict, and at most one final sentence naming the last verified boundary.
 2. For a full progress report, prefer this order:
    - executive snapshot;
    - completed-and-locked work;
@@ -204,9 +208,9 @@ Optimize progress reports for rapid scanning and reliable resumption.
    - roadmap or decision gates, when useful;
    - continuity-record health, for resume, interruption, or audit reports.
 3. Use small tables with two to four columns. Keep cells short and split dense explanations into separate rows.
-4. In the executive snapshot, show the current stage, one exact progress measure, current status, and the next decision gate.
+4. In the executive snapshot, show the current stage, one exact progress measure, current status, and the relevant recorded decision gate.
 5. Separate `completed_locked` work from active work and bind each locked claim to concise evidence.
-6. In the active checkpoint, state the environment or scope, last verified progress with timestamp, next atomic action, and blocker.
+6. In the active checkpoint, state the environment or scope, last verified progress with timestamp, blocker, and pending decision.
 7. Say `In progress` or `running` only when current-turn evidence confirms activity. Otherwise say `Last confirmed <time>` or `awaiting verification`.
 8. Use status symbols consistently and pair them with short text in the user's language:
    - `✅ Completed`
@@ -244,15 +248,15 @@ Use this default structure:
 |---|---|
 | Environment / scope | <current environment or bounded scope> |
 | Last verified progress | <timestamp, exact count, and evidence> |
-| Next atomic action | <one smallest safe action> |
 | Blocker | <none or exact blocker> |
+| Decision needed | <none or exact unresolved decision> |
 
 **Roadmap** *(when useful)*
 
-| Order | Milestone | Status | Definition of done |
-|---:|---|---|---|
-| 1 | <next milestone> | 🟡 In progress | <observable completion> |
-| 2 | <later milestone> | ⬜ Not started | <entry condition> |
+| Milestone | Status | Dependencies | Definition of done |
+|---|---|---|---|
+| <current milestone> | 🟡 In progress | <recorded dependencies> | <observable completion> |
+| <incomplete milestone> | ⬜ Not started | <recorded dependencies> | <observable completion> |
 
 **Continuity records** *(for resume, interruption, or audit reports)*
 
@@ -264,4 +268,4 @@ Use this default structure:
 | Verified routes | ✅ <verified route count or applicability> |
 ```
 
-Finish with at most one sentence naming the exact boundary from which later work should resume. Prefer information density, evidence freshness, and short cells over decoration.
+Finish with at most one sentence naming the last verified boundary. Do not recommend a following action. Prefer information density, evidence freshness, and short cells over decoration.
