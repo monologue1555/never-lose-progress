@@ -12,6 +12,7 @@ Use these templates only when a project has no existing authority files. Reuse e
 - [Start-of-task baseline](#start-of-task-baseline)
 - [End-of-task consistency check](#end-of-task-consistency-check)
 - [Reader-first progress report](#reader-first-progress-report)
+- [ChatGPT Project-native output](#chatgpt-project-native-output)
 
 ## Status vocabulary
 
@@ -234,3 +235,9 @@ Known blocker or decision:
 ```
 
 Use `✅ Completed`, `🟡 In progress`, `🔴 Blocked`, `⬜ Not started`, and `⏸ Deferred` consistently. Except for the title and one-sentence verdict, keep multi-item progress reports table-based. Prefer exact counts over vague percentages. Keep tables to two through four columns when possible, keep cells short, and split long explanations into rows. Do not use bullet or numbered sections, simulated progress bars, oversized prose blocks, or decorative visuals that duplicate the tables.
+
+## ChatGPT Project-native output
+
+For a copy-ready Project Instructions template, `CURRENT PROJECT STATE` template, producer workflow, freshness rules, and pre-publish checklist, read [project-native.md](project-native.md).
+
+Treat the Project Source as a derived, read-only snapshot. The four local continuity records remain canonical, and Project Sources should contain exactly one live `CURRENT PROJECT STATE`.
