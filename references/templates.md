@@ -204,33 +204,42 @@ Known blocker or decision:
 ```markdown
 # <Project> current progress
 
-> 🟡 <State the current milestone and overall condition in one sentence.>
+> 🟡 <State the current milestone, evidence boundary, and overall condition in one sentence.>
 
-| Current stage | Overall progress | Run state | Blocker / decision |
+| Current stage | Progress | Status | Decision gate |
 |---|---:|---|---|
-| <stage> | <exact count> | 🟡 In progress | None |
+| <stage> | <exact count> | 🟡 <current status> | <observable threshold or decision> |
 
-**Workstreams**
+**Completed and locked**
 
-| Workstream | Progress | Status | Next entry |
-|---|---:|---|---|
-| <completed work> | <exact count> | ✅ Completed | Locked; do not repeat |
-| <active work> | <exact count> | 🟡 In progress | <next boundary> |
-| <future work> | <exact count or scope> | ⬜ Not started | <entry condition> |
+| Locked work | Status | Evidence |
+|---|---|---|
+| <completed work> | ✅ Completed | <short evidence link or label> |
 
 **Active checkpoint**
 
-| Item | Current value | Meaning |
-|---|---:|---|
-| <scope> | <value> | <short interpretation> |
-| <remaining work> | <value> | <short interpretation> |
+| Item | Confirmed fact |
+|---|---|
+| Environment / scope | <current environment or bounded scope> |
+| Last verified progress | <timestamp, exact count, and evidence> |
+| Next atomic action | <one smallest safe action> |
+| Blocker | <none or exact blocker> |
 
-**Roadmap**
+**Roadmap** *(when useful)*
 
 | Order | Milestone | Status | Definition of done |
 |---:|---|---|---|
 | 1 | <next milestone> | 🟡 In progress | <observable completion> |
 | 2 | <following milestone> | ⬜ Not started | <entry condition> |
+
+**Continuity records** *(for resume, interruption, or audit reports)*
+
+| Record | Status |
+|---|---|
+| Current state | ✅ <checkpoint health> |
+| Roadmap | ✅ <milestone and decision-gate health> |
+| History | ✅ <newest material event health> |
+| Verified routes | ✅ <verified route count or applicability> |
 ```
 
-Use `✅ Completed`, `🟡 In progress`, `🔴 Blocked`, `⬜ Not started`, and `⏸ Deferred` consistently. Except for the title and one-sentence verdict, keep multi-item progress reports table-based. Prefer exact counts over vague percentages. Keep tables to two through four columns when possible, keep cells short, and split long explanations into rows. Do not use bullet or numbered sections, simulated progress bars, oversized prose blocks, or decorative visuals that duplicate the tables.
+Use current-turn process, log, or artifact evidence before claiming that work is running. Otherwise report the last confirmed state and timestamp. Use `✅ Completed`, `🟡 In progress`, `🔴 Blocked`, `⬜ Not started`, and `⏸ Deferred` consistently, localizing the words when useful. Keep multi-item progress reports table-based, prefer exact counts over vague percentages, and keep tables to two through four columns. Omit empty optional sections. Do not use bullet or numbered report sections, simulated progress bars, oversized prose blocks, or decorative visuals that duplicate the tables.

@@ -1,4 +1,7 @@
 interface:
   display_name: "NLP — Never Lose Progress"
-  short_description: "Maintain continuity for long-running projects"
-  default_prompt: "Use $never-lose-progress to recover this project’s current checkpoint and continue along its verified route."
+  short_description: "Maintain evidence-backed local project continuity"
+  default_prompt: "Use $never-lose-progress to recover the local checkpoint, report an evidence-backed progress dashboard, and continue with the next atomic action."
+
+policy:
+  allow_implicit_invocation: true
