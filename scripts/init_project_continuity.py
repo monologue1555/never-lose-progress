@@ -70,10 +70,6 @@ The project continuity system exists; the project baseline still needs confirmat
 
 - none
 
-## Next action
-
-Confirm the north star, critical path, current checkpoint, and first deliverable.
-
 ## Decision needed
 
 - none
@@ -130,7 +126,6 @@ Evidence:
 - Failure or decision: none
 - Actual cost: not recorded
 - Checkpoint: continuity system initialized
-- Next: Confirm the project baseline and first deliverable.
 """,
         "ROUTES.md": """# Verified Success Routes
 
