@@ -1,0 +1,4 @@
+interface:
+  display_name: "NLP — Never Lose Progress"
+  short_description: "Maintain continuity for long-running projects"
+  default_prompt: "Use $never-lose-progress to recover this project’s current checkpoint and continue along its verified route."
