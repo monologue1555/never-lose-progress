@@ -1,7 +1,4 @@
 interface:
   display_name: "NLP — Never Lose Progress"
-  short_description: "Preserve project state and refresh ChatGPT Projects"
-  default_prompt: "Use $never-lose-progress to recover this project's checkpoint, complete the next material step, and refresh its CURRENT PROJECT STATE source."
-
-policy:
-  allow_implicit_invocation: true
+  short_description: "Maintain continuity for long-running projects"
+  default_prompt: "Use $never-lose-progress to recover this project’s current checkpoint and continue along its verified route."

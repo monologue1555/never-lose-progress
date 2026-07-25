@@ -1,6 +1,6 @@
 ---
 name: never-lose-progress
-description: Maintain durable continuity for multi-session research and engineering projects across ChatGPT Work, Codex, project chats, sessions, and context windows. Use when starting, resuming, pausing, handing off, reporting, or finishing material project work; when recovering the current checkpoint, completed-and-locked work, roadmap milestone, verified route, blockers, decisions, evidence, or next atomic action; and when producing or refreshing one CURRENT PROJECT STATE source for ordinary Chat in the same ChatGPT Project. Do not use for one-off questions or edits that do not materially change project state.
+description: Maintain continuity for multi-session, long-running research and engineering projects by synchronizing the current checkpoint, overall roadmap, append-only history, verified success routes, evidence, decisions, costs, and next actions. Use when starting, resuming, pausing, handing off, reporting, or finishing work in a project that spans multiple tasks or context windows; when the user asks where the project stands, what to do next, or to avoid repeating completed work; and when recovering after context loss, a failed run, or a stale progress report.
 ---
 
 # NLP — Never Lose Progress
@@ -17,8 +17,6 @@ Maintain four logical records:
 4. **Verified routes** — procedures that have succeeded dynamically and may be reused under stated conditions.
 
 Keep stable collaboration rules in `AGENTS.md`, not in the live records. Never embed project-specific progress in this Skill.
-
-In a ChatGPT Project, a `CURRENT PROJECT STATE` Project Source is a derived, read-only snapshot of these records for other project chats. It is not a fifth local authority record and must never replace repository evidence or the canonical current-state file.
 
 ## Discover the project's authority files
 
@@ -51,8 +49,6 @@ immutable or signed execution evidence
 ```
 
 Report any conflict; do not silently rewrite evidence to match a document.
-
-When ordinary Chat cannot access the repository, use the newest valid `CURRENT PROJECT STATE` as the best available current-state summary. Never use a Project Source to overwrite newer repository evidence or local continuity records.
 
 ## Start every project task with a continuity sync
 
@@ -91,32 +87,6 @@ Known blocker or decision:
 ```
 
 Do not recommend rerunning completed work unless evidence is missing or invalid, a relevant contract changed, or the user explicitly requests a rerun.
-
-## Use Project-native continuity mode
-
-Use this mode when material work occurs inside a ChatGPT Project or when the user asks to carry current state across project chats. Material work changes project files, milestone or decision state, verified routes, durable evidence, meaningful external cost, or the checkpoint needed by a later session. Skip this mode for ordinary questions, wording changes, or discussions that do not change project state.
-
-Read [references/project-native.md](references/project-native.md) before configuring Project Instructions or producing a Project Source.
-
-Keep the responsibilities separate:
-
-- **Work or Codex with this Skill** is the producer. Repository evidence and the four logical records remain canonical.
-- **Project Sources** are the shared read layer. Keep one live source whose title starts with `CURRENT PROJECT STATE —`.
-- **Ordinary Chat** is a consumer. It must be able to use Project Instructions and the latest state source without invoking this Skill, running scripts, or accessing the local repository.
-
-For producer work:
-
-1. Complete the normal start-of-task continuity sync from the repository records.
-2. Perform the material task and complete the normal end-of-task continuity update first.
-3. Generate the state card only from the updated records and checked evidence, never from chat recollection alone.
-4. Include an exact timestamp and timezone, project, current milestone, current checkpoint, verified route, `completed_locked` work, active work, next atomic action, decisions, blockers, evidence, and work not to repeat.
-5. Use project-relative paths, commits, receipts, or stable Project Source names. Do not expose absolute local paths, secrets, credentials, private keys, tokens, or raw sensitive payloads.
-6. Validate the card with the checklist in `references/project-native.md`.
-7. Tell the user to save the new response to the project's sources and remove the previous live state source after the new one is visible. Do not claim either action happened unless it was actually confirmed.
-
-If multiple state sources remain, only the newest valid timestamp is live; treat every older copy as superseded. Keep detailed history in the repository history record or original project chats rather than accumulating state-card versions in Project Sources.
-
-The explicit user request always overrides the card's next atomic action. Report the deviation and its impact instead of silently changing the canonical roadmap.
 
 ## Map work to the roadmap
 
@@ -185,8 +155,6 @@ Before reporting completion:
 6. Record actual elapsed time, external calls/tokens/cost, and compute time when available. Say when a metric cannot be measured.
 7. Check that the four logical records agree.
 8. Commit the work locally when project rules require it; do not include unrelated changes.
-9. When Project-native mode applies, generate a fresh `CURRENT PROJECT STATE` only after steps 1–8 pass.
-10. State whether the user still needs to save the new source or remove the superseded one.
 
 Never record secrets, access tokens, passwords, private keys, or sensitive payloads in continuity files.
 
@@ -198,9 +166,8 @@ Never record secrets, access tokens, passwords, private keys, or sensitive paylo
 - Keep one canonical route per purpose; history records superseded routes.
 - Use stable milestone and route IDs so cross-references survive wording changes.
 - Summarize large evidence and link to it instead of copying logs.
-- Keep exactly one live `CURRENT PROJECT STATE` in Project Sources; timestamps resolve temporary duplicates.
 
-See [references/templates.md](references/templates.md) for canonical local schemas, status vocabulary, and update examples. See [references/project-native.md](references/project-native.md) for the Project Instructions template, state-card template, lifecycle, and consumer rules.
+See [references/templates.md](references/templates.md) for canonical schemas, status vocabulary, and update examples.
 
 ## Validate a canonical continuity system
 
@@ -211,8 +178,6 @@ python3 <skill-root>/scripts/check_project_continuity.py --root <project-root>
 ```
 
 The checker validates required files, current-milestone references, verified-route references, timestamps, required sections, and common secret patterns. Existing projects with custom authority files may use the workflow without adopting the canonical file names.
-
-The checker intentionally validates the canonical local continuity system, not ChatGPT Project Sources. Validate a generated state card with the Project-native pre-publish checklist and resolve any mismatch against the local records before saving it.
 
 ## Report progress as a compact dashboard
 
