@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -15,6 +16,14 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Iterator
+
+_V2_SPEC = importlib.util.spec_from_file_location(
+    "never_lose_progress_continuity_v2", Path(__file__).with_name("continuity_v2.py")
+)
+if _V2_SPEC is None or _V2_SPEC.loader is None:
+    raise RuntimeError("cannot load continuity_v2 engine")
+v2 = importlib.util.module_from_spec(_V2_SPEC)
+_V2_SPEC.loader.exec_module(v2)
 
 
 TARGET_DIR = ".project-continuity"
@@ -82,6 +91,7 @@ TRANSACTION_FIELDS = {
     "decision",
     "completion_locks",
     "milestone_updates",
+    "roadmap",
     "route_updates",
 }
 
@@ -238,6 +248,21 @@ def read_texts(root: Path) -> dict[str, str]:
     if not continuity.is_dir() or continuity.is_symlink():
         raise ContinuityError("canonical continuity directory is missing or unsafe")
     return {name: read_regular(continuity / name) for name in TARGET_FILES}
+
+
+def detect_format(root: Path) -> str:
+    continuity = root / TARGET_DIR
+    if not continuity.is_dir() or continuity.is_symlink():
+        raise ContinuityError("canonical continuity directory is missing or unsafe")
+    event_path = continuity / v2.EVENTS_FILE
+    if event_path.is_file() and not event_path.is_symlink():
+        return "eventlog-v2"
+    if all(
+        (continuity / name).is_file() and not (continuity / name).is_symlink()
+        for name in TARGET_FILES
+    ):
+        return "markdown-v1"
+    raise ContinuityError("canonical continuity directory is incomplete or unsafe")
 
 
 def revision_for(texts: dict[str, str]) -> str:
@@ -465,6 +490,59 @@ def parse_history(history: str) -> list[dict[str, str]]:
             }
         )
     return events
+
+
+def legacy_state_from_texts(texts: dict[str, str]) -> dict[str, object]:
+    current_text = texts["CURRENT.md"]
+    roadmap_text = texts["ROADMAP.md"]
+
+    def optional_section_value(heading: str) -> str | None:
+        values = parse_bullets(section_body(current_text, heading))
+        return values[0] if values else None
+
+    milestones = parse_milestones(roadmap_text)
+    for milestone in milestones:
+        dependencies = str(milestone.get("dependencies") or "none")
+        milestone["dependencies"] = (
+            []
+            if dependencies.lower() == "none"
+            else [item.strip() for item in dependencies.split(",") if item.strip()]
+        )
+
+    critical_path_text = section_body(roadmap_text, "Critical path") or ""
+    critical_path = [
+        item.strip().strip("`")
+        for item in re.split(r"\s*(?:→|->)\s*", critical_path_text)
+        if item.strip()
+    ]
+    verified_route = first_match(r"^Verified route:\s*(.+?)\s*$", current_text)
+    if verified_route is not None and verified_route.lower() == "none":
+        verified_route = None
+
+    state: dict[str, object] = {
+        "current": {
+            "updated": first_match(r"^Updated:\s*(.+?)\s*$", current_text),
+            "milestone": first_match(r"^Current milestone:\s*(.+?)\s*$", current_text),
+            "checkpoint": first_match(
+                r"^Current checkpoint:\s*(.+?)\s*$", current_text
+            ),
+            "verified_route": verified_route,
+            "outcome": section_body(current_text, "Outcome"),
+            "completion_locks": parse_completion_locks(current_text),
+            "facts": parse_bullets(section_body(current_text, "Current facts")),
+            "blocker": optional_section_value("Active blocker"),
+            "decision": optional_section_value("Decision needed"),
+            "evidence": parse_bullets(section_body(current_text, "Evidence")),
+        },
+        "roadmap": {
+            "north_star": section_body(roadmap_text, "North star"),
+            "critical_path": critical_path,
+            "milestones": milestones,
+            "decision_gates": parse_decision_gates(roadmap_text),
+        },
+        "routes": parse_routes(texts["ROUTES.md"]),
+    }
+    return state
 
 
 def check_texts(texts: dict[str, str]) -> dict[str, object]:
@@ -780,6 +858,141 @@ def normalize_route_update(value: object) -> dict[str, object]:
     return normalized
 
 
+def normalize_roadmap_patch(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ContinuityError("roadmap must be an object")
+    allowed = {
+        "north_star",
+        "critical_path",
+        "milestone_upserts",
+        "milestone_remove",
+        "decision_gate_upserts",
+        "decision_gate_remove",
+    }
+    unknown = set(value) - allowed
+    if unknown:
+        raise ContinuityError(f"unknown roadmap fields: {sorted(unknown)}")
+
+    normalized: dict[str, object] = {}
+    if "north_star" in value:
+        normalized["north_star"] = require_line(
+            value["north_star"], "roadmap.north_star"
+        )
+    if "critical_path" in value:
+        path = string_list(value["critical_path"], "roadmap.critical_path")
+        for milestone_id in path:
+            if not re.fullmatch(r"M[0-9A-Za-z_.-]+", milestone_id):
+                raise ContinuityError(f"invalid milestone ID: {milestone_id}")
+        normalized["critical_path"] = path
+
+    milestone_upserts = value.get("milestone_upserts", [])
+    if not isinstance(milestone_upserts, list):
+        raise ContinuityError("roadmap.milestone_upserts must be a list")
+    normalized_milestones: list[dict[str, object]] = []
+    milestone_fields = {
+        "id",
+        "title",
+        "status",
+        "dependencies",
+        "definition_of_done",
+        "evidence",
+    }
+    for item in milestone_upserts:
+        if not isinstance(item, dict):
+            raise ContinuityError("roadmap.milestone_upserts[] must be an object")
+        item_unknown = set(item) - milestone_fields
+        if item_unknown or "id" not in item:
+            raise ContinuityError(
+                "invalid roadmap milestone fields: "
+                f"missing={[] if 'id' in item else ['id']}, unknown={sorted(item_unknown)}"
+            )
+        milestone_id = require_line(item["id"], "roadmap.milestone_upserts[].id")
+        if not re.fullmatch(r"M[0-9A-Za-z_.-]+", milestone_id):
+            raise ContinuityError(f"invalid milestone ID: {milestone_id}")
+        update: dict[str, object] = {"id": milestone_id}
+        if "title" in item:
+            update["title"] = require_line(
+                item["title"], "roadmap.milestone_upserts[].title"
+            )
+        if "status" in item:
+            status_value = require_line(
+                item["status"], "roadmap.milestone_upserts[].status"
+            )
+            if status_value not in STATUS_VALUES:
+                raise ContinuityError(f"invalid milestone status: {status_value}")
+            update["status"] = status_value
+        for field in ("dependencies", "definition_of_done", "evidence"):
+            if field in item:
+                values = string_list(
+                    item[field], f"roadmap.milestone_upserts[].{field}"
+                )
+                if field == "dependencies":
+                    for dependency in values:
+                        if not re.fullmatch(r"M[0-9A-Za-z_.-]+", dependency):
+                            raise ContinuityError(
+                                f"invalid milestone dependency: {dependency}"
+                            )
+                update[field] = values
+        normalized_milestones.append(update)
+    milestone_upsert_ids = [str(item["id"]) for item in normalized_milestones]
+    if len(milestone_upsert_ids) != len(set(milestone_upsert_ids)):
+        raise ContinuityError("roadmap.milestone_upserts contains duplicate IDs")
+    normalized["milestone_upserts"] = normalized_milestones
+
+    milestone_remove = string_list(
+        value.get("milestone_remove", []), "roadmap.milestone_remove"
+    )
+    for milestone_id in milestone_remove:
+        if not re.fullmatch(r"M[0-9A-Za-z_.-]+", milestone_id):
+            raise ContinuityError(f"invalid milestone ID: {milestone_id}")
+    if len(milestone_remove) != len(set(milestone_remove)):
+        raise ContinuityError("roadmap.milestone_remove contains duplicate IDs")
+    overlap = set(milestone_upsert_ids) & set(milestone_remove)
+    if overlap:
+        raise ContinuityError(
+            f"roadmap cannot upsert and remove the same milestone: {sorted(overlap)}"
+        )
+    normalized["milestone_remove"] = milestone_remove
+
+    gate_upserts = value.get("decision_gate_upserts", [])
+    if not isinstance(gate_upserts, list):
+        raise ContinuityError("roadmap.decision_gate_upserts must be a list")
+    normalized_gates: list[dict[str, str]] = []
+    gate_fields = {"id", "needed_before", "owner", "status"}
+    for item in gate_upserts:
+        if not isinstance(item, dict):
+            raise ContinuityError("roadmap.decision_gate_upserts[] must be an object")
+        item_unknown = set(item) - gate_fields
+        if item_unknown or "id" not in item:
+            raise ContinuityError(
+                "invalid roadmap decision gate fields: "
+                f"missing={[] if 'id' in item else ['id']}, unknown={sorted(item_unknown)}"
+            )
+        gate = {
+            field: require_line(item[field], f"roadmap.decision_gate_upserts[].{field}")
+            for field in gate_fields
+            if field in item
+        }
+        normalized_gates.append(gate)
+    gate_upsert_ids = [item["id"] for item in normalized_gates]
+    if len(gate_upsert_ids) != len(set(gate_upsert_ids)):
+        raise ContinuityError("roadmap.decision_gate_upserts contains duplicate IDs")
+    normalized["decision_gate_upserts"] = normalized_gates
+    gate_remove = string_list(
+        value.get("decision_gate_remove", []), "roadmap.decision_gate_remove"
+    )
+    if len(gate_remove) != len(set(gate_remove)):
+        raise ContinuityError("roadmap.decision_gate_remove contains duplicate IDs")
+    gate_overlap = set(gate_upsert_ids) & set(gate_remove)
+    if gate_overlap:
+        raise ContinuityError(
+            "roadmap cannot upsert and remove the same decision gate: "
+            f"{sorted(gate_overlap)}"
+        )
+    normalized["decision_gate_remove"] = gate_remove
+    return normalized
+
+
 def normalize_transaction(raw: object) -> dict[str, object]:
     if not isinstance(raw, dict):
         raise ContinuityError("checkpoint input must be one JSON object")
@@ -867,6 +1080,22 @@ def normalize_transaction(raw: object) -> dict[str, object]:
                 )
             milestone_updates.append(update)
     transaction["milestone_updates"] = milestone_updates
+
+    if "roadmap" in raw:
+        roadmap_patch = normalize_roadmap_patch(raw["roadmap"])
+        simple_ids = {str(item["id"]) for item in milestone_updates}
+        structural_ids = {
+            str(item["id"])
+            for item in roadmap_patch["milestone_upserts"]
+            if isinstance(item, dict)
+        } | set(roadmap_patch["milestone_remove"])
+        overlap = simple_ids & structural_ids
+        if overlap:
+            raise ContinuityError(
+                "milestone_updates and roadmap structural operations overlap: "
+                f"{sorted(overlap)}"
+            )
+        transaction["roadmap"] = roadmap_patch
 
     if "route_updates" in raw:
         if not isinstance(raw["route_updates"], list):
@@ -1206,7 +1435,7 @@ def write_texts(root: Path, before: dict[str, str], after: dict[str, str]) -> li
     return changed
 
 
-def checkpoint(root: Path, raw: object) -> dict[str, object]:
+def checkpoint_v1(root: Path, raw: object) -> dict[str, object]:
     tx = normalize_transaction(raw)
     with update_lock(root):
         before = read_texts(root)
@@ -1262,6 +1491,17 @@ def checkpoint(root: Path, raw: object) -> dict[str, object]:
             "changed": changed,
             "warnings": candidate["warnings"],
         }
+
+
+def checkpoint(root: Path, raw: object) -> dict[str, object]:
+    transaction = normalize_transaction(raw)
+    with update_lock(root):
+        format_name = detect_format(root)
+        if format_name == "markdown-v1":
+            raise ContinuityError(
+                "markdown-v1 is read-only; run migrate --apply before checkpoint"
+            )
+        return v2.checkpoint(root, transaction)
 
 
 STATUS_DISPLAY = {
@@ -1372,13 +1612,14 @@ def render_report(root: Path, texts: dict[str, str]) -> str:
 def command_init(root: Path) -> tuple[int, dict[str, object]]:
     target = root / TARGET_DIR
     if target.exists() or target.is_symlink():
-        if (
-            target.is_dir()
-            and not target.is_symlink()
-            and all((target / name).is_file() for name in TARGET_FILES)
-        ):
+        try:
+            format_name = detect_format(root)
+        except ContinuityError:
+            format_name = None
+        if format_name is not None:
             return 0, {
                 "status": "already_initialized",
+                "format": format_name,
                 "root": str(root),
                 "continuity_root": str(target),
             }
@@ -1396,27 +1637,63 @@ def command_init(root: Path) -> tuple[int, dict[str, object]]:
         }
 
     try:
-        target.mkdir(mode=0o755)
-        created: list[str] = []
-        for name, content in templates(date.today().isoformat()).items():
-            path = target / name
-            with path.open("x", encoding="utf-8", newline="\n") as handle:
-                handle.write(content)
-            created.append(path.relative_to(root).as_posix())
+        payload = v2.initialize(root)
     except Exception as exc:
-        for name in TARGET_FILES:
-            path = target / name
-            if path.is_file() and not path.is_symlink():
-                path.unlink()
-        if target.is_dir() and not any(target.iterdir()):
-            target.rmdir()
         return 2, {"status": "fail", "error": f"{type(exc).__name__}: {exc}"}
-    return 0, {
-        "status": "created",
-        "root": str(root),
-        "continuity_root": str(target),
-        "files": created,
-    }
+    return 0, payload
+
+
+def command_migrate(root: Path, apply: bool) -> dict[str, object]:
+    with update_lock(root):
+        format_name = detect_format(root)
+        if format_name == "eventlog-v2":
+            if apply:
+                snapshot = v2.sync(root, repair=True)
+                revision = snapshot["revision"]
+            else:
+                health = v2.check(root, deep=False)
+                if health["status"] != "pass":
+                    raise ContinuityError(
+                        "existing eventlog-v2 is invalid: "
+                        + "; ".join(str(item) for item in health["failures"])
+                    )
+                revision = health["revision"]
+            history_path = root / TARGET_DIR / "HISTORY.md"
+            cleanup_required = history_path.exists() or history_path.is_symlink()
+            cleaned = False
+            if apply and cleanup_required:
+                if not history_path.is_file() or history_path.is_symlink():
+                    raise ContinuityError(
+                        "legacy HISTORY.md cleanup target is not a safe regular file"
+                    )
+                history_path.unlink()
+                cleanup_required = False
+                cleaned = True
+            return {
+                "status": "migration_recovered" if cleaned else "already_migrated",
+                "format": "eventlog-v2",
+                "revision": revision,
+                "cleanup_required": cleanup_required,
+            }
+        texts = read_texts(root)
+        health = check_texts(texts)
+        blocking = [
+            str(failure)
+            for failure in health["failures"]
+            if "contains deprecated prescriptive field" not in str(failure)
+        ]
+        if blocking:
+            raise ContinuityError(
+                "cannot migrate invalid markdown-v1 records: " + "; ".join(blocking)
+            )
+        payload = v2.write_migration(
+            root,
+            legacy_state_from_texts(texts),
+            parse_history(texts["HISTORY.md"]),
+            apply=apply,
+        )
+        payload["warnings"] = health["warnings"]
+        return payload
 
 
 def read_transaction(args: argparse.Namespace) -> object:
@@ -1431,15 +1708,33 @@ def read_transaction(args: argparse.Namespace) -> object:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Maintain canonical Never Lose Progress Markdown records"
+        description="Maintain canonical Never Lose Progress continuity records"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "sync", "check", "report"):
+    for name in ("init", "sync", "check", "report", "history", "migrate"):
         command = commands.add_parser(name)
         command.add_argument("--root", default=".", help="project root")
         if name != "report":
             command.add_argument(
                 "--pretty", action="store_true", help="pretty JSON output"
+            )
+        if name == "check":
+            command.add_argument(
+                "--deep", action="store_true", help="scan the complete event log"
+            )
+        if name == "sync":
+            command.add_argument(
+                "--read-only",
+                action="store_true",
+                help="inspect canonical state without repairing files",
+            )
+        if name == "history":
+            command.add_argument(
+                "--limit", type=int, default=20, help="number of recent events"
+            )
+        if name == "migrate":
+            command.add_argument(
+                "--apply", action="store_true", help="apply the v1 to v2 migration"
             )
     checkpoint_command = commands.add_parser("checkpoint")
     checkpoint_command.add_argument("--root", default=".", help="project root")
@@ -1453,6 +1748,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
     pretty = bool(getattr(args, "pretty", False))
@@ -1463,13 +1760,32 @@ def main(argv: list[str] | None = None) -> int:
             emit(payload, pretty)
             return code
         if args.command == "check":
-            texts = read_texts(root)
-            payload = check_texts(texts)
-            payload["revision"] = revision_for(texts)
+            format_name = detect_format(root)
+            if format_name == "eventlog-v2":
+                payload = v2.check(root, deep=bool(args.deep))
+            else:
+                texts = read_texts(root)
+                payload = check_texts(texts)
+                payload["format"] = "markdown-v1"
+                payload["revision"] = revision_for(texts)
             emit(payload, pretty)
             return 0 if payload["status"] == "pass" else 2
         if args.command == "sync":
-            payload = build_sync_payload(read_texts(root))
+            format_name = detect_format(root)
+            if format_name == "eventlog-v2":
+                if args.read_only:
+                    payload = v2.sync(root, repair=False)
+                else:
+                    with update_lock(root):
+                        payload = v2.sync(root, repair=True)
+            else:
+                payload = build_sync_payload(read_texts(root))
+                payload["read_only"] = bool(args.read_only)
+                warnings = payload.setdefault("warnings", [])
+                assert isinstance(warnings, list)
+                warnings.append(
+                    "markdown-v1 is read-only; run migrate --apply before checkpoint"
+                )
             emit(payload, pretty)
             return 0 if payload["status"] == "ok" else 2
         if args.command == "checkpoint":
@@ -1477,10 +1793,25 @@ def main(argv: list[str] | None = None) -> int:
             emit(payload, pretty)
             return 0
         if args.command == "report":
-            print(render_report(root, read_texts(root)), end="")
+            if detect_format(root) == "eventlog-v2":
+                print(v2.render_report(root), end="")
+            else:
+                print(render_report(root, read_texts(root)), end="")
+            return 0
+        if args.command == "history":
+            if args.limit < 1:
+                raise ContinuityError("history --limit must be at least 1")
+            if detect_format(root) != "eventlog-v2":
+                raise ContinuityError(
+                    "history tail reads require eventlog-v2; run migrate --apply"
+                )
+            emit(v2.recent_history(root, args.limit), pretty)
+            return 0
+        if args.command == "migrate":
+            emit(command_migrate(root, apply=bool(args.apply)), pretty)
             return 0
         raise ContinuityError(f"unsupported command: {args.command}")
-    except ContinuityError as exc:
+    except (ContinuityError, v2.V2Error) as exc:
         emit({"status": "fail", "error": str(exc)}, pretty)
         return 2
     except (OSError, UnicodeError) as exc:

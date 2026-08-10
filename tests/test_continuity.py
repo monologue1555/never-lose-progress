@@ -96,7 +96,7 @@ class ContinuityCliTests(unittest.TestCase):
 
         state = self.sync()
         self.assertEqual(state["status"], "ok")
-        self.assertEqual(state["format"], "markdown-v1")
+        self.assertEqual(state["format"], "eventlog-v2")
         self.assertEqual(state["milestone"]["id"], "M0")
         self.assertTrue(str(state["revision"]).startswith("sha256:"))
 
@@ -108,13 +108,10 @@ class ContinuityCliTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["status"], "applied")
         self.assertEqual(
-            set(payload["changed"]), {"CURRENT.md", "ROADMAP.md", "HISTORY.md"}
+            set(payload["changed"]), {"CURRENT.md", "ROADMAP.md", "EVENTS.jsonl"}
         )
 
         current = (self.root / ".project-continuity" / "CURRENT.md").read_text(
-            encoding="utf-8"
-        )
-        history = (self.root / ".project-continuity" / "HISTORY.md").read_text(
             encoding="utf-8"
         )
         roadmap = (self.root / ".project-continuity" / "ROADMAP.md").read_text(
@@ -122,10 +119,15 @@ class ContinuityCliTests(unittest.TestCase):
         )
         self.assertIn("Current milestone: M1", current)
         self.assertIn("Project baseline | completed_locked", current)
-        self.assertIn("- Transaction: sha256:", history)
-        self.assertLess(
-            history.index("baseline verified"),
-            history.index("Continuity system initialized"),
+        history = self.run_program(SCRIPT, "history", "--limit", "2")
+        self.assertEqual(history.returncode, 0, history.stdout + history.stderr)
+        history_payload = json.loads(history.stdout)
+        self.assertEqual(
+            history_payload["events"][0]["checkpoint"], "baseline verified"
+        )
+        self.assertEqual(
+            history_payload["events"][1]["checkpoint"],
+            "continuity system initialized",
         )
         self.assertIn("Status: completed_locked", roadmap)
 
@@ -149,10 +151,23 @@ class ContinuityCliTests(unittest.TestCase):
         second = self.run_cli("checkpoint", transaction)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(json.loads(second.stdout)["status"], "already_applied")
-        history = (self.root / ".project-continuity" / "HISTORY.md").read_text(
-            encoding="utf-8"
+
+        advance = self.transaction(str(json.loads(first.stdout)["revision"]))
+        advance["result"] = "A later material event was verified"
+        advance["checkpoint"] = "later boundary verified"
+        advanced = self.run_cli("checkpoint", advance)
+        self.assertEqual(advanced.returncode, 0, advanced.stdout + advanced.stderr)
+        delayed_retry = self.run_cli("checkpoint", transaction)
+        self.assertEqual(delayed_retry.returncode, 0, delayed_retry.stdout)
+        self.assertEqual(json.loads(delayed_retry.stdout)["status"], "already_applied")
+
+        history = self.run_program(SCRIPT, "history", "--limit", "10")
+        self.assertEqual(history.returncode, 0, history.stdout + history.stderr)
+        events = json.loads(history.stdout)["events"]
+        transaction_id = json.loads(first.stdout)["transaction_id"]
+        self.assertEqual(
+            sum(event["transaction_id"] == transaction_id for event in events), 1
         )
-        self.assertEqual(history.count("- Transaction:"), 1)
 
     def test_verified_route_can_be_upserted_transactionally(self) -> None:
         transaction = self.transaction(str(self.sync()["revision"]))
@@ -185,7 +200,9 @@ class ContinuityCliTests(unittest.TestCase):
         self.assertIn("**Completed and locked**", result.stdout)
         self.assertIn("**Continuity records**", result.stdout)
         names = {item.name for item in (self.root / ".project-continuity").iterdir()}
-        self.assertEqual(names, {"CURRENT.md", "ROADMAP.md", "HISTORY.md", "ROUTES.md"})
+        self.assertEqual(
+            names, {"CURRENT.md", "ROADMAP.md", "EVENTS.jsonl", "ROUTES.md"}
+        )
 
     def test_backward_compatible_wrappers(self) -> None:
         check = self.run_program(CHECK_WRAPPER)
@@ -220,30 +237,17 @@ class ContinuityCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("possible secret", json.loads(result.stdout)["error"])
 
-    def test_material_checkpoint_removes_deprecated_next_action_fields(self) -> None:
+    def test_sync_repairs_tampered_derived_view(self) -> None:
         continuity = self.root / ".project-continuity"
         current_path = continuity / "CURRENT.md"
-        history_path = continuity / "HISTORY.md"
         current_path.write_text(
             current_path.read_text(encoding="utf-8")
             + "\n## Next\n\nRepeat the previous run.\n",
             encoding="utf-8",
         )
-        history_path.write_text(
-            history_path.read_text(encoding="utf-8").replace(
-                "- Checkpoint: continuity system initialized",
-                "- Checkpoint: continuity system initialized\n- Next: Repeat the previous run",
-            ),
-            encoding="utf-8",
-        )
-
         sync = self.sync()
-        self.assertTrue(any("cleanup required" in item for item in sync["warnings"]))
-        transaction = self.transaction(str(sync["revision"]))
-        result = self.run_cli("checkpoint", transaction)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sync["recovered_views"], ["CURRENT.md"])
         self.assertNotIn("## Next", current_path.read_text(encoding="utf-8"))
-        self.assertNotIn("- Next:", history_path.read_text(encoding="utf-8"))
         self.assertEqual(json.loads(self.run_cli("check").stdout)["status"], "pass")
 
 

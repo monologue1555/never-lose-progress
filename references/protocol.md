@@ -1,15 +1,6 @@
 # Continuity engine protocol
 
-Read this reference before submitting a checkpoint or when a continuity command fails.
-
-## Contents
-
-- [Commands](#commands)
-- [Sync result](#sync-result)
-- [Checkpoint transaction](#checkpoint-transaction)
-- [Nested updates](#nested-updates)
-- [Checkpoint results](#checkpoint-results)
-- [Compatibility](#compatibility)
+Read this reference before submitting a non-trivial checkpoint or when a continuity command fails.
 
 ## Commands
 
@@ -17,17 +8,30 @@ Resolve `<skill-root>` as the directory containing `SKILL.md`.
 
 ```text
 python <skill-root>/scripts/continuity.py init       --root <project-root>
-python <skill-root>/scripts/continuity.py sync       --root <project-root>
+python <skill-root>/scripts/continuity.py sync       [--read-only] --root <project-root>
 python <skill-root>/scripts/continuity.py checkpoint --root <project-root>
-python <skill-root>/scripts/continuity.py check      --root <project-root>
+python <skill-root>/scripts/continuity.py history    --limit 20 --root <project-root>
+python <skill-root>/scripts/continuity.py check      [--deep] --root <project-root>
+python <skill-root>/scripts/continuity.py migrate    [--apply] --root <project-root>
 python <skill-root>/scripts/continuity.py report     --root <project-root>
 ```
 
-`init`, `sync`, `checkpoint`, and `check` return compact JSON. Add `--pretty` only for human inspection. `report` writes Markdown to stdout.
+JSON commands accept `--pretty` for human inspection. `report` writes Markdown to stdout. `checkpoint` reads exactly one JSON object from stdin; use `--transaction` only when argument quoting is known to be safe.
 
-`checkpoint` reads one JSON object from stdin. `--transaction '<json>'` is available when the caller can guarantee safe argument quoting, but stdin is preferred.
+Exit code `0` means success, including `already_applied`. Exit code `2` means the engine refused the operation and returned a structured error.
 
-Exit code `0` means success, including `already_applied`. Exit code `2` means the command refused the operation and returned a structured error.
+## Storage and commit model
+
+The v2 authority is `.project-continuity/EVENTS.jsonl`. `CURRENT.md`, `ROADMAP.md`, and `ROUTES.md` are deterministic derived views.
+
+Every checkpoint is prepared and validated in memory, then appended as one checksummed JSONL record containing the complete resulting state. A flushed event ending in a newline is the commit point. View replacement happens afterward:
+
+- termination before a complete valid event leaves the previous state authoritative; the next `sync` truncates the incomplete tail;
+- termination after the event commit leaves the new state authoritative; the next `sync` rebuilds every missing or stale view;
+- retrying the same transaction is idempotent, including after later events; a delayed retry may require an exceptional full-log lookup;
+- normal `sync`, `check`, and bounded `history` reads inspect only the log tail. `check --deep` scans checksums, sequences, and the complete revision chain.
+
+Normal `sync` performs recovery. `sync --read-only` never truncates the log or replaces a view; it returns canonical state together with `recovery_required`, `recovery_issues`, and warnings when repair is pending.
 
 ## Sync result
 
@@ -36,15 +40,21 @@ The common result contains:
 ```json
 {
   "status": "ok",
-  "format": "markdown-v1",
+  "format": "eventlog-v2",
   "revision": "sha256:...",
   "updated": "2026-08-10",
   "milestone": {
     "id": "M1",
     "status": "in_progress",
-    "dependencies": "M0",
+    "dependencies": ["M0"],
     "definition_of_done": ["Observable condition"],
     "evidence": ["pending"]
+  },
+  "roadmap": {
+    "north_star": "Verified outcome",
+    "critical_path": ["M0", "M1"],
+    "decision_gates": [],
+    "milestone_count": 2
   },
   "checkpoint": "baseline verified",
   "verified_route": null,
@@ -54,13 +64,16 @@ The common result contains:
   "latest_event": {},
   "evidence": [],
   "record_health": {},
+  "read_only": false,
+  "recovery_required": false,
+  "recovery_issues": [],
+  "recovered_views": [],
+  "recovered_log_tail": false,
   "warnings": []
 }
 ```
 
-Pass `revision` unchanged as `base_revision` in the next checkpoint. Do not infer current activity from the milestone status alone.
-
-Legacy next-action fields appear as `cleanup required` warnings so the factual baseline remains resumable. The next successful material checkpoint removes those deprecated fields; `check` continues to report them as invalid until cleanup succeeds.
+Pass `revision` unchanged as `base_revision` in the next checkpoint. Do not infer current activity from milestone status alone.
 
 ## Checkpoint transaction
 
@@ -78,58 +91,53 @@ Optional fields:
 | Field | Effect |
 |---|---|
 | `transaction_id` | Stable retry key; otherwise the engine hashes the semantic payload |
-| `history_title` | Short history heading; defaults to `checkpoint` |
-| `outcome` | Replaces the current-state outcome; defaults to `result` |
-| `milestone` | Changes the current milestone; it must already exist |
-| `verified_route` | Changes the current route to an existing verified route or `none` |
-| `evidence` | Event evidence and replacement for the current evidence section |
+| `history_title` | Short event title; defaults to `checkpoint` |
+| `outcome` | Replaces current outcome; defaults to `result` |
+| `milestone` | Changes the current milestone; it may be added by the same transaction |
+| `verified_route` | Selects an existing verified route or `none` |
+| `evidence` | Event evidence and replacement current evidence |
 | `cost` | String or JSON object of measured cost; defaults to `not measured` |
-| `failure_or_decision` | Exact failure or user decision recorded in history |
-| `facts_add` | Adds unique current facts |
-| `facts_remove` | Removes exact matching stale current facts |
-| `blocker` | Replaces the active blocker; `null` clears it |
-| `decision` | Replaces the pending decision; `null` clears it |
-| `completion_locks` | Upserts completion-lock rows by item |
-| `milestone_updates` | Updates statuses and evidence of existing milestones |
-| `route_updates` | Upserts complete structured route definitions |
+| `failure_or_decision` | Exact failure or user decision preserved in history |
+| `facts_add`, `facts_remove` | Add unique facts or remove exact stale facts |
+| `blocker`, `decision` | Replace the value; `null` clears it |
+| `completion_locks` | Upsert completion-lock rows by item |
+| `milestone_updates` | Update status and optional evidence of existing milestones |
+| `roadmap` | Transactionally change roadmap structure |
+| `route_updates` | Upsert complete structured route definitions |
 
-Common example:
-
-```json
-{
-  "base_revision": "sha256:...",
-  "goal": "Verify the evaluation output",
-  "result": "Evaluation passed the recorded checks",
-  "checkpoint": "evaluation verified",
-  "evidence": ["results/run17/metrics.json"],
-  "cost": {"elapsed_seconds": 83},
-  "facts_add": ["Run 17 passed evaluation."],
-  "blocker": null,
-  "decision": null,
-  "completion_locks": [
-    {
-      "item": "Run 17 evaluation",
-      "status": "completed_locked",
-      "evidence": "results/run17/metrics.json"
-    }
-  ],
-  "milestone_updates": [
-    {
-      "id": "M3",
-      "status": "completed_locked",
-      "evidence": ["results/run17/metrics.json"]
-    }
-  ]
-}
-```
-
-Unknown fields, multiline scalar values, invalid statuses, secret-like values, stale revisions, and structurally inconsistent updates are rejected before canonical files are replaced.
+Unknown fields, multiline scalar values, invalid statuses, secret-like values, stale revisions, duplicate operations, and an inconsistent final state are rejected before an event is committed.
 
 ## Nested updates
 
 Each `completion_locks` item requires `item`, `status`, and `evidence`.
 
-Each `milestone_updates` item requires `id` and `status`; `evidence` is optional. P0 updates existing milestones only. Structural roadmap changes remain governed by the project's existing authority process until a later transactional schema supports them.
+Each `milestone_updates` item requires `id` and `status`; `evidence` is optional. It never creates a milestone.
+
+The `roadmap` object supports:
+
+```json
+{
+  "north_star": "Deliver a verified continuity release.",
+  "critical_path": ["M0", "M1", "M2"],
+  "milestone_upserts": [
+    {
+      "id": "M2",
+      "title": "Forward-test the release",
+      "status": "in_progress",
+      "dependencies": ["M1"],
+      "definition_of_done": ["Blind agents pass the scenarios."],
+      "evidence": ["pending"]
+    }
+  ],
+  "milestone_remove": [],
+  "decision_gate_upserts": [
+    {"id": "D2", "needed_before": "M2", "owner": "project owner", "status": "pending"}
+  ],
+  "decision_gate_remove": ["D1"]
+}
+```
+
+All roadmap operations form one candidate state and either commit together or do not commit. Existing milestones and gates may be partially upserted. A new milestone requires `id`, `title`, `status`, `dependencies`, `definition_of_done`, and `evidence`; a new gate requires all four gate fields. An ID cannot be both removed and upserted, or appear in both `milestone_updates` and structural roadmap operations. Removing a milestone also requires the same transaction to repair every current-milestone, dependency, critical-path, and decision-gate reference.
 
 Each `route_updates` item is a complete replacement or addition and requires:
 
@@ -143,27 +151,18 @@ List-valued fields must be JSON arrays of one-line strings. A `verified` route r
 
 ## Checkpoint results
 
-`applied` means all candidate records passed validation and every reported file was replaced:
+`applied` means the event was durably committed and the listed views were refreshed:
 
 ```json
-{"status":"applied","transaction_id":"sha256:...","revision":"sha256:...","changed":["CURRENT.md","HISTORY.md"]}
+{"status":"applied","transaction_id":"sha256:...","revision":"sha256:...","changed":["EVENTS.jsonl","CURRENT.md","ROADMAP.md"]}
 ```
 
-`already_applied` means the same transaction exists in history. Treat it as success; do not append another event.
+`already_applied` is a successful idempotent retry. Do not append another event.
 
-A `revision conflict` means another writer changed the records after `sync`. Run `sync` again, reconsider the delta against the new state, and submit a new transaction only if it is still material.
-
-The P0 Markdown backend serializes writers with an operating-system file lock and atomically replaces each changed file. Cross-file crash recovery remains a v2 event-log concern; always run `check` after an interrupted checkpoint process.
+A `revision conflict` means another transaction committed after `sync`. Run `sync` again, reconsider the delta, and submit a new transaction only if it remains material.
 
 ## Compatibility
 
-The canonical backend continues to use:
-
-```text
-.project-continuity/CURRENT.md
-.project-continuity/ROADMAP.md
-.project-continuity/HISTORY.md
-.project-continuity/ROUTES.md
-```
+Legacy `markdown-v1` projects remain readable by `sync`, `check`, and `report`, but are write-locked. Run `migrate` for a dry-run and use `migrate --apply` only with explicit authorization. See [migration.md](migration.md).
 
 `init_project_continuity.py` delegates to `continuity.py init`; `check_project_continuity.py` delegates to `continuity.py check`.

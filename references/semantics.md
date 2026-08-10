@@ -8,15 +8,17 @@ Keep four logical records:
 
 1. Current state — the only live checkpoint, current facts, blockers, and pending decisions.
 2. Roadmap — north star, critical path, milestones, gates, and definitions of done.
-3. History — material events, failures, and decisions, newest first.
+3. History — append-only material events, failures, and decisions; bounded queries return newest first.
 4. Verified routes — dynamically proven reusable procedures.
+
+In eventlog v2, the latest valid `EVENTS.jsonl` record is canonical and contains the complete committed state. `CURRENT.md`, `ROADMAP.md`, and `ROUTES.md` are deterministic views, not competing authorities.
 
 Use this default authority order when sources disagree:
 
 ```text
 immutable or signed execution evidence
-> current state
-> latest history entry
+> latest committed event state
+> latest material event
 > current runtime or protocol
 > roadmap
 > older history

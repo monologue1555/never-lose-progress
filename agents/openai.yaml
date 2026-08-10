@@ -1,7 +1,7 @@
 interface:
   display_name: "NLP — Never Lose Progress"
-  short_description: "Sync and checkpoint verified local project state"
-  default_prompt: "Use $never-lose-progress to sync the project's verified local state and checkpoint only material changes."
+  short_description: "Recover, sync, and checkpoint verified project state"
+  default_prompt: "Use $never-lose-progress to recover and sync the project's verified local state, then checkpoint only material changes."
 
 policy:
   allow_implicit_invocation: true
